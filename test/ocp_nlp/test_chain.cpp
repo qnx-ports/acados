@@ -11,7 +11,9 @@
 #include <string>
 #include <vector>
 #include <cstdlib>
-
+#if defined(__QNX__)
+#include <cassert>
+#endif
 #include "test/test_utils/eigen.h"
 #include "catch/include/catch.hpp"
 

@@ -291,6 +291,11 @@ def is_tera_version_sufficient(tera_path: str, required_version: str) -> bool:
 
 
 def get_tera(tera_version: Optional[str] = None, force_download = None) -> str:
+    # Use available t_renderer instead of building it from scratch
+    tera_path = shutil.which("t_renderer")
+    if tera_path:
+        return tera_path
+
     if force_download is not None:
         warnings.warn("get_tera: force_download is deprecated in 0.5.6. Do not pass the option. Now, this function checks if it is available, otherwise attempts downloading or raises an error.", DeprecationWarning, stacklevel=2)
 
@@ -594,12 +599,34 @@ def print_casadi_expression(f: Union[MX, SX, DM]):
 
 
 def verbose_system_call(cmd, verbose=True, shell=False):
+    # QNX: fork() of a large Python process fails with ENOMEM,
+    # so use posix_spawn, which doesn't duplicate the address space.
+    if sys.platform.startswith("qnx"):
+        if isinstance(cmd, str):
+            # Let /bin/sh do the word splitting and quoting.
+            argv = ["/bin/sh", "-c", cmd]
+        elif shell:
+            # Same meaning as subprocess: sh -c <cmd[0]> with the rest as $0, $1...
+            argv = ["/bin/sh", "-c"] + list(cmd)
+        else:
+            argv = list(cmd)
+
+        actions = []
+        if not verbose:
+            actions = [
+                (os.POSIX_SPAWN_OPEN, 1, os.devnull, os.O_WRONLY, 0o666),
+                (os.POSIX_SPAWN_DUP2, 1, 2),
+            ]
+        pid = os.posix_spawnp(argv[0], argv, os.environ, file_actions=actions)
+        return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+
     return call(
         cmd,
         stdout=None if verbose else DEVNULL,
         stderr=None if verbose else STDOUT,
-        shell=shell
+        shell=shell,
     )
+
 
 def status_to_str(status):
     status_dict = {
